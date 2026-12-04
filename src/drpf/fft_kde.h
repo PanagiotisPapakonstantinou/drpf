@@ -772,7 +772,7 @@ namespace fftkde
             for (const T &v : data_)
             {
                 // Map data value to grid index (continuous)
-                T pos = (v - xmin_) * inv_dx;
+                T pos = (v - xmin_) * inv_dx - T(0.5);
                 int idx = static_cast<int>(pos);
 
                 // Branchless Clamping
