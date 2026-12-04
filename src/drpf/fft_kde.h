@@ -43,7 +43,7 @@ namespace fftkde
      * @brief Fast Fourier Transform (FFT) implementation.
      *
      * This class implements the Cooley-Tukey Radix-2 decimation-in-time algorithm.
-     * It is optimized using precomputed bit-reversal tables, precomputed
+     * It is highly optimized using precomputed bit-reversal tables, precomputed
      * twiddle factors, and SIMD (AVX2/SSE2) intrinsics for complex multiplication.
      *
      * @tparam Real The floating point type (float or double).
@@ -85,6 +85,7 @@ namespace fftkde
 
             // Precompute Twiddle Factors
             // W_N^k = e^(-i * 2 * pi * k / N)
+            // We only need N/2 twiddles for the butterfly operations.
             twiddles.resize(n / 2);
             const double PI = std::acos(-1.0);
             for (int i = 0; i < n / 2; ++i)
@@ -376,11 +377,12 @@ namespace fftkde
          * @param bandwidth_method "silverman" (classic) or other heuristic.
          * @param normalize If true, data is internally z-scored (mean 0, std 1) during fitting.
          * @param split_data_bandwidth Scalar applied to data before bandwidth initialization.
+         * @param autotune If true, the grid size will be automatically adjusted based on the number of data points.
          */
         KdeFFT(int grid_size = 1024, const std::string &bandwidth_method = "silverman",
-               bool normalize = true, T split_data_bandwidth = T(0.1))
+               bool normalize = true, T split_data_bandwidth = T(0.1), bool autotune = true)
             : N_(grid_size), bandwidth_method_(bandwidth_method), normalize_(normalize),
-              split_data_bandwidth_(split_data_bandwidth), fft_(nullptr)
+              split_data_bandwidth_(split_data_bandwidth), fft_(nullptr), autotune_(autotune)
         {
             if (N_ <= 0)
                 throw std::invalid_argument("Grid size must be > 0");
@@ -446,7 +448,8 @@ namespace fftkde
         {
             data_ = data;
 
-            autotune_grid(data_.size());
+            if (autotune_)
+                autotune_grid(data_.size());
 
             if (data_.size() < 2)
                 throw std::invalid_argument("Need at least 2 points");
@@ -466,7 +469,8 @@ namespace fftkde
         {
             if (data.empty())
                 throw std::invalid_argument("KDE update: data cannot be empty");
-            autotune_grid(data.size());
+            if (autotune_)
+                autotune_grid(data.size());
 
             double sum = 0.0;
             for (const T &v : data)
@@ -594,6 +598,7 @@ namespace fftkde
         T xmin_ = T(0), xmax_ = T(0), dx_ = T(0);
 
         bool normalize_ = false;
+        bool autotune_ = true;
         T split_data_bandwidth_;
 
         std::vector<T> normed_data_;
