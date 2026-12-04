@@ -376,18 +376,18 @@ namespace fftkde
          * @param grid_size Number of points in the estimation grid (will be rounded to power of 2).
          * @param bandwidth_method "silverman" (classic) or other heuristic.
          * @param normalize If true, data is internally z-scored (mean 0, std 1) during fitting.
-         * @param split_data_bandwidth Scalar applied to data before bandwidth initialization.
+         * @param bw_adjust Scalar applied to data before bandwidth initialization.
          * @param autotune If true, the grid size will be automatically adjusted based on the number of data points.
          */
         KdeFFT(int grid_size = 1024, const std::string &bandwidth_method = "silverman",
-               bool normalize = true, T split_data_bandwidth = T(0.1), bool autotune = true)
+               bool normalize = true, T bw_adjust = T(0.1), bool autotune = true)
             : N_(grid_size), bandwidth_method_(bandwidth_method), normalize_(normalize),
-              split_data_bandwidth_(split_data_bandwidth), fft_(nullptr), autotune_(autotune)
+              bw_adjust_(bw_adjust), fft_(nullptr), autotune_(autotune)
         {
             if (N_ <= 0)
                 throw std::invalid_argument("Grid size must be > 0");
-            if (split_data_bandwidth_ == T(0))
-                throw std::invalid_argument("split_data_bandwidth cannot be zero");
+            if (bw_adjust_ == T(0))
+                throw std::invalid_argument("bw_adjust cannot be zero");
 
             N_ = next_pow2(N_);
 
@@ -502,6 +502,43 @@ namespace fftkde
             build_grid_extended();
             compute_density();
         }
+
+        /**
+         * @brief Evaluate the fitted density at arbitrary points.
+         * Linear interpolation between FFT grid nodes; zero outside the grid.
+         */
+        void evaluate(const T *x, T *out, size_t n) const
+        {
+            if (density_.empty())
+                throw std::runtime_error("evaluate: call fit() first");
+
+            const T inv_dx = T(1) / dx_;
+            const T inv_sd = T(1) / stddev_;
+            const T last = static_cast<T>(N_ - 1);
+
+            for (size_t k = 0; k < n; k++)
+            {
+                T z = normalize_ ? (x[k] - mean_) * inv_sd : x[k];
+
+                T pos = (z - xmin_) * inv_dx - T(0.5);
+
+                if (!(pos >= T(-0.5) && pos <= last + T(0.5)))
+                {
+                    out[k] = T(0);
+                    continue;
+                }
+                pos = std::clamp(pos, T(0), last);
+
+                int i = static_cast<int>(pos);
+                if (i > N_ - 2)
+                    i = N_ - 2;
+                T r = pos - T(i);
+
+                T val = (T(1) - r) * density_[i] + r * density_[i + 1];
+                out[k] = normalize_ ? val * inv_sd : val;
+            }
+        }
+
         const std::vector<T> &get_density_ref() const { return density_; }
 
         const std::vector<T> &get_internal_data() const { return data_; }
@@ -519,6 +556,8 @@ namespace fftkde
             T raw_val = xmin_ + (T(i) + T(0.5)) * dx_;
             return raw_val * stddev_ + mean_;
         }
+
+        const T get_bandwidth() const { return std::sqrt(h_); }
 
         /**
          * @brief Finds a significant local minimum ("valley") in the density function.
@@ -599,7 +638,7 @@ namespace fftkde
 
         bool normalize_ = false;
         bool autotune_ = true;
-        T split_data_bandwidth_;
+        T bw_adjust_;
 
         std::vector<T> normed_data_;
 
@@ -685,7 +724,7 @@ namespace fftkde
             else
                 raw_h = sd * std::pow(static_cast<T>(n), T(-0.2));
 
-            raw_h *= split_data_bandwidth_;
+            raw_h *= bw_adjust_;
 
             // Safety checks for extremely small variance
             T range = data_max - data_min;
