@@ -43,7 +43,7 @@ namespace fftkde
      * @brief Fast Fourier Transform (FFT) implementation.
      *
      * This class implements the Cooley-Tukey Radix-2 decimation-in-time algorithm.
-     * It is highly optimized using precomputed bit-reversal tables, precomputed
+     * It is optimized using precomputed bit-reversal tables, precomputed
      * twiddle factors, and SIMD (AVX2/SSE2) intrinsics for complex multiplication.
      *
      * @tparam Real The floating point type (float or double).
@@ -85,7 +85,6 @@ namespace fftkde
 
             // Precompute Twiddle Factors
             // W_N^k = e^(-i * 2 * pi * k / N)
-            // We only need N/2 twiddles for the butterfly operations.
             twiddles.resize(n / 2);
             const double PI = std::acos(-1.0);
             for (int i = 0; i < n / 2; ++i)
