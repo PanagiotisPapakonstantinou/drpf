@@ -558,7 +558,7 @@ namespace fftkde
             return raw_val * stddev_ + mean_;
         }
 
-        T get_bandwidth() const { return std::sqrt(h_); }
+        T get_bandwidth() const { return std::sqrt(h_) * stddev_; }
 
         /**
          * @brief Finds a significant local minimum ("valley") in the density function.
