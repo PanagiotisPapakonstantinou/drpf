@@ -9,6 +9,8 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <limits>
+#include <string>
 #include <span>
 
 #if defined(__AVX2__) || defined(__AVX__)
@@ -397,13 +399,21 @@ namespace fftkde
             allocate_buffers();
         }
 
+        void fit(const T *ptr, size_t n)
+        {
+            if (normalize_)
+                normalize_update(ptr, n);
+            else
+                raw_update(ptr, n);
+        }
+
         /**
          * @brief Fit the KDE model to a dataset.
          * @param data Vector of scalar values.
          */
         void fit(const std::vector<T> &data)
         {
-            update(data);
+            fit(data.data(), data.size());
         }
 
         /**
@@ -430,77 +440,68 @@ namespace fftkde
         }
 
         /**
-         * @brief Updates the density estimation with new data.
-         * Checks if normalization is enabled and routes accordingly.
-         */
-        void update(const std::vector<T> &data)
-        {
-            if (normalize_)
-                normalize_update(data);
-            else
-                raw_update(data);
-        }
-
-        /**
          * @brief Update without normalization (uses raw data values).
          */
-        void raw_update(const std::vector<T> &data)
+        void raw_update(const T *ptr, size_t n)
         {
-            data_ = data;
 
             if (autotune_)
-                autotune_grid(data_.size());
+                autotune_grid(n);
 
-            if (data_.size() < 2)
+            if (n < 2)
                 throw std::invalid_argument("Need at least 2 points");
-            if (std::all_of(data_.begin(), data_.end(), [&](T x)
-                            { return x == data_.front(); }))
-                throw std::invalid_argument("All values equal, invalid dataset.");
 
+            view_ = std::span<const T>(ptr, n);
             mean_ = T(0);
             stddev_ = T(1);
 
             init_bandwidth();
             build_grid_extended();
             compute_density();
+            view_ = {};
         }
 
-        void normalize_update(const std::vector<T> &data)
+        void normalize_update(const T *ptr, size_t n)
         {
-            if (data.empty())
+            if (ptr == nullptr || n == 0)
                 throw std::invalid_argument("KDE update: data cannot be empty");
+            if (n < 2)
+                throw std::invalid_argument("Need at least 2 points");
+
             if (autotune_)
-                autotune_grid(data.size());
+                autotune_grid(n);
 
-            double sum = 0.0;
-            for (const T &v : data)
-                sum += static_cast<double>(v);
-            T temp_mean = sum / static_cast<T>(data.size());
+            double mean = 0.0;
+            double m2 = 0.0;
 
-            long double acc = 0.0L;
-            for (const T &x : data)
+            for (size_t i = 0; i < n; i++)
             {
-                long double d = static_cast<long double>(x) - static_cast<long double>(temp_mean);
-                acc += d * d;
+                const double x = static_cast<double>(ptr[i]);
+                const double delta = x - mean;
+                mean += delta / static_cast<double>(i + 1);
+                m2 += delta * (x - mean);
             }
-            T var = (data.size() > 1) ? static_cast<T>(acc / (data.size() - 1)) : T(0);
-            T temp_std = std::sqrt(static_cast<long double>(var));
 
-            if (temp_std <= T(1e-9))
-                temp_std = T(1);
+            double sd = std::sqrt(m2 / static_cast<double>(n - 1));
 
-            mean_ = temp_mean;
-            stddev_ = temp_std;
+            if (!(sd > 1e-9))
+                sd = 1.0;
 
-            data_.resize(data.size());
-            for (size_t i = 0; i < data.size(); ++i)
-            {
-                data_[i] = (data[i] - mean_) / stddev_;
-            }
+            mean_ = static_cast<T>(mean);
+            stddev_ = static_cast<T>(sd);
+
+            const T inv_sd = T(1) / stddev_;
+            data_.resize(n);
+            for (size_t i = 0; i < n; ++i)
+                data_[i] = (ptr[i] - mean_) * inv_sd;
+
+            view_ = std::span<const T>(data_.data(), data_.size());
 
             init_bandwidth();
             build_grid_extended();
             compute_density();
+
+            view_ = {};
         }
 
         /**
@@ -557,7 +558,7 @@ namespace fftkde
             return raw_val * stddev_ + mean_;
         }
 
-        const T get_bandwidth() const { return std::sqrt(h_); }
+        T get_bandwidth() const { return std::sqrt(h_); }
 
         /**
          * @brief Finds a significant local minimum ("valley") in the density function.
@@ -629,6 +630,7 @@ namespace fftkde
 
     private:
         std::vector<T> data_;
+        std::span<const T> view_;
         int N_;
         std::string bandwidth_method_;
         T h_;
@@ -679,13 +681,13 @@ namespace fftkde
          */
         void init_bandwidth()
         {
-            const size_t n = data_.size();
+            const size_t n = view_.size();
             if (n < 2)
                 throw std::invalid_argument("Need at least two points");
 
             bool has_nan = false;
-            T data_min = data_[0], data_max = data_[0];
-            for (const T &v : data_)
+            T data_min = view_[0], data_max = view_[0];
+            for (const T &v : view_)
             {
                 if (!std::isfinite(static_cast<long double>(v)))
                 {
@@ -699,30 +701,30 @@ namespace fftkde
             }
             if (has_nan)
                 throw std::invalid_argument("Data contains NaN or Inf");
+            if (data_max == data_min)
+                throw std::invalid_argument("All values equal, invalid dataset.");
 
-            T sd = std_dev(data_);
-
-            // Robust IQR (Interquartile Range) to handle outliers
-            std::vector<T> scratch = data_;
-            size_t i1 = n / 4;
-            size_t i3 = 3 * n / 4;
-            std::nth_element(scratch.begin(), scratch.begin() + i1, scratch.end());
-            T q1 = scratch[i1];
-
-            std::nth_element(scratch.begin() + i1 + 1, scratch.begin() + i3, scratch.end());
-            T q3 = scratch[i3];
-
-            T iqr = q3 - q1;
-
-            // Silverman-like base: min(std_dev, IQR/1.34)
-            T A = std::min(sd, iqr / T(1.34));
+            T sd = std_dev(view_);
             T raw_h;
 
-            // h = 0.9 * A * n^(-1/5)
             if (bandwidth_method_ == "silverman")
+            {
+                // Robust IQR (Interquartile Range) to handle outliers
+                std::vector<T> scratch(view_.begin(), view_.end());
+                size_t i1 = n / 4;
+                size_t i3 = 3 * n / 4;
+                std::nth_element(scratch.begin(), scratch.begin() + i1, scratch.end());
+                T q1 = scratch[i1];
+                std::nth_element(scratch.begin() + i1 + 1, scratch.begin() + i3, scratch.end());
+                T q3 = scratch[i3];
+
+                T A = std::min(sd, (q3 - q1) / T(1.34));
                 raw_h = T(0.9) * A * std::pow(static_cast<T>(n), T(-0.2));
+            }
             else
+            {
                 raw_h = sd * std::pow(static_cast<T>(n), T(-0.2));
+            }
 
             raw_h *= bw_adjust_;
 
@@ -753,8 +755,8 @@ namespace fftkde
          */
         void build_grid_extended()
         {
-            T data_min = *std::min_element(data_.begin(), data_.end());
-            T data_max = *std::max_element(data_.begin(), data_.end());
+            T data_min = *std::min_element(view_.begin(), view_.end());
+            T data_max = *std::max_element(view_.begin(), view_.end());
             T h_std = std::sqrt(h_);
 
             // Margin helps prevent wrap-around effects in FFT convolution
@@ -787,7 +789,7 @@ namespace fftkde
          */
         void compute_density()
         {
-            const size_t ndata = data_.size();
+            const size_t ndata = view_.size();
             if (ndata == 0)
                 throw std::invalid_argument("compute_density: no data provided");
 
@@ -808,7 +810,7 @@ namespace fftkde
             T inv_dx = T(1) / dx_;
             int max_idx = N_ - 2; // Safety limit for grid indices
 
-            for (const T &v : data_)
+            for (const T &v : view_)
             {
                 // Map data value to grid index (continuous)
                 T pos = (v - xmin_) * inv_dx - T(0.5);
@@ -911,7 +913,7 @@ namespace fftkde
             last_dx_ = dx_;
         }
 
-        static T std_dev(const std::vector<T> &data)
+        static T std_dev(const std::span<const T> &data)
         {
             double mean = std::accumulate(data.begin(), data.end(), 0.0) / data.size();
             double acc = 0.0;

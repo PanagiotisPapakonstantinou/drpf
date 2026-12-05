@@ -65,7 +65,7 @@ namespace drpf
                 projectionValues[i] = static_cast<float>(col_ptr[idx]);
             }
 
-            kde->update(projectionValues);
+            kde->fit(projectionValues.data(), projectionValues.size());
             std::optional<float> kde_result = kde->findDensityMinimum(this->min_ratio);
 
             float split_value;
