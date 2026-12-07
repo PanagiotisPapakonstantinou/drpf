@@ -310,6 +310,18 @@ namespace drpf
             }
         }
 
+        static void validateInput(size_t length, int dimensions)
+        {
+            if (dimensions <= 0)
+                throw std::invalid_argument("dimensions must be greater than 0.");
+
+            if (length == 0)
+                throw std::invalid_argument("data cannot be empty.");
+
+            if (length % static_cast<size_t>(dimensions) != 0)
+                throw std::invalid_argument("length is not a multiple of dimensions.");
+        }
+
     public:
         DRPF(int num_trees = 5,
              int split_depth = 3,
@@ -353,12 +365,7 @@ namespace drpf
 
         void index(const float *data_ptr, size_t length, int dimensions)
         {
-            if (dimensions <= 0)
-                throw std::invalid_argument("dimensions must be greater than 0.");
-            if (length == 0)
-                throw std::invalid_argument("data cannot be empty.");
-            if (length % static_cast<size_t>(dimensions) != 0)
-                throw std::invalid_argument("length is not a multiple of dimensions.");
+            validateInput(length, dimensions);
 
             this->_data_ptr = data_ptr;
             this->_rows = static_cast<long>(length) / dimensions;
@@ -550,12 +557,7 @@ namespace drpf
         void load(std::istream &is, const float *data_ptr, size_t length, int dimensions)
         {
 
-            if (dimensions <= 0)
-                throw std::invalid_argument("dimensions must be greater than 0.");
-            if (length == 0)
-                throw std::invalid_argument("data cannot be empty.");
-            if (length % static_cast<size_t>(dimensions) != 0)
-                throw std::invalid_argument("length is not a multiple of dimensions.");
+            validateInput(length, dimensions);
 
             backend.reset();
 
