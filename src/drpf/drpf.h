@@ -490,7 +490,12 @@ namespace drpf
             os.exceptions(std::ios::failbit | std::ios::badbit);
 
             DrpfHeader header{};
+
+            static_assert(sizeof(DRPF_MAGIC) <= sizeof(header.magic),
+                          "DRPF magic exceeds header buffer");
+
             std::memcpy(header.magic, DRPF_MAGIC, sizeof(DRPF_MAGIC));
+
             header.version = DRPF_FORMAT_VERSION;
             header.scalar_size = static_cast<uint32_t>(sizeof(Eigen::half));
             header.rows = static_cast<int64_t>(_rows);
