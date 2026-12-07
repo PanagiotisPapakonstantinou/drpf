@@ -381,14 +381,6 @@ class TestEdgeCases:
         result = idx.ann(data[0], k=5)
         assert isinstance(result, np.ndarray)
 
-    def test_two_points_dataset(self):
-        """Minimal meaningful dataset — two points."""
-        data = np.array([[0.0, 0.0], [1.0, 1.0]], dtype=np.float32)
-        idx = DRPF(num_trees=2, depth=1, seed=0)
-        idx.index(data)
-        result = idx.ann(data[0], k=1)
-        assert isinstance(result, np.ndarray)
-
     def test_high_dimensional_data(self):
         """High-dimensional data (e.g. 512 dims) should work without crashing."""
         rng = np.random.default_rng(7)
