@@ -287,6 +287,29 @@ namespace drpf
             internal_depth = packed_depth;
         }
 
+        void init_backend()
+        {
+            if (device_kind == Device::GPU)
+            {
+#ifdef USE_CUDA
+                backend = std::make_unique<DRPFBackendGPU>(
+                    _data_ptr, _rows, _cols,
+                    &srht,
+                    &norms,
+                    forest, max_search_buffer_size);
+#else
+                throw std::runtime_error("GPU backend requested but built without USE_CUDA");
+#endif
+            }
+            else
+            {
+                backend = std::make_unique<DRPFBackendCPU>(
+                    _data_ptr, _rows, _cols,
+                    &srht, &norms, &forest,
+                    numTrees, max_search_buffer_size);
+            }
+        }
+
     public:
         DRPF(int num_trees = 5,
              int split_depth = 3,
@@ -362,25 +385,7 @@ namespace drpf
 
             rndm_projections.resize(0, 0);
 
-            if (device_kind == Device::GPU)
-            {
-#ifdef USE_CUDA
-                backend = std::make_unique<DRPFBackendGPU>(
-                    _data_ptr, _rows, _cols,
-                    &srht,
-                    &norms,
-                    forest, max_search_buffer_size);
-#else
-                throw std::runtime_error("GPU backend requested but built without USE_CUDA");
-#endif
-            }
-            else
-            {
-                backend = std::make_unique<DRPFBackendCPU>(
-                    _data_ptr, _rows, _cols,
-                    &srht, &norms, &forest,
-                    numTrees, max_search_buffer_size);
-            }
+            init_backend();
         }
 
         ~DRPF() = default;
@@ -657,24 +662,7 @@ namespace drpf
 
             rndm_projections.resize(0, 0);
 
-            if (device_kind == Device::GPU)
-            {
-#ifdef USE_CUDA
-                backend = std::make_unique<DRPFBackendGPU>(
-                    _data_ptr, _rows, _cols,
-                    &srht, &norms,
-                    forest, max_search_buffer_size);
-#else
-                throw std::runtime_error("GPU backend requested but built without USE_CUDA");
-#endif
-            }
-            else
-            {
-                backend = std::make_unique<DRPFBackendCPU>(
-                    _data_ptr, _rows, _cols,
-                    &srht, &norms, &forest,
-                    numTrees, max_search_buffer_size);
-            }
+            init_backend();
         }
 
         void load(const std::string &path, const float *data_ptr, size_t length, int dimensions)
