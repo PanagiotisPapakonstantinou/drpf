@@ -6,6 +6,7 @@
 #include <vector>
 #include <memory>
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
@@ -494,7 +495,7 @@ namespace drpf
             static_assert(sizeof(DRPF_MAGIC) <= sizeof(header.magic),
                           "DRPF magic exceeds header buffer");
 
-            std::memcpy(header.magic, DRPF_MAGIC, sizeof(DRPF_MAGIC));
+            std::copy(std::begin(DRPF_MAGIC), std::end(DRPF_MAGIC), std::begin(header.magic));
 
             header.version = DRPF_FORMAT_VERSION;
             header.scalar_size = static_cast<uint32_t>(sizeof(Eigen::half));
