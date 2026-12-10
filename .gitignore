@@ -31,3 +31,16 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints/
+
+src/third_party/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+coverage.xml
+
+# cibuildwheel output
+wheelhouse/
+
+# Eigen archive extracted by the CI vendoring step
+eigen-3.4.0/

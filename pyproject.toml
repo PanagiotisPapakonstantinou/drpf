@@ -6,3 +6,21 @@ build-backend = "setuptools.build_meta"
 markers = [
     "gpu: tests that require a CUDA-capable GPU",
 ]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux_* *-win32 *_i686"
+environment = { DRPF_DISABLE_CUDA = "1" }
+test-requires = "pytest"
+test-command = "pytest {project}/tests -k 'not gpu'"
+
+[tool.cibuildwheel.linux]
+environment = { DRPF_DISABLE_CUDA = "1", DRPF_MARCH = "-mavx2 -mfma" }
+
+[[tool.cibuildwheel.overrides]]
+select = "*-manylinux_aarch64"
+environment = { DRPF_DISABLE_CUDA = "1", DRPF_MARCH = "" }
+
+[tool.cibuildwheel.macos]
+before-all = "brew install llvm libomp"
+environment = { DRPF_DISABLE_CUDA = "1", MACOSX_DEPLOYMENT_TARGET = "15.0" }

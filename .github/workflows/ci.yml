@@ -69,14 +69,14 @@ jobs:
 
       # Windows: MSVC is pre-installed, nothing extra needed
 
-      # -----------------------------------------------------------------------
-      # 4. Cache Eigen headers
-      # -----------------------------------------------------------------------
-      - name: Cache Eigen
-        uses: actions/cache@v4
-        with:
-          path: src/third_party/eigen
-          key: eigen-3.4.0
+
+      - name: Vendor Eigen
+        shell: bash
+        run: |
+          curl -L https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz | tar xz
+          mkdir -p src/third_party/eigen
+          cp -r eigen-3.4.0/Eigen eigen-3.4.0/COPYING.* src/third_party/eigen/
+
 
       # -----------------------------------------------------------------------
       # 5. Python dependencies

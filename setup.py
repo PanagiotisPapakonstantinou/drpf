@@ -9,6 +9,7 @@ import subprocess
 import sys
 import shutil
 import re
+import platform
 import warnings
 import numpy as np
 
@@ -402,13 +403,38 @@ def configure_macos_compiler():
 # ===============================================================
 # 5. Apply platform flags
 # ===============================================================
+def simd_flags():
+    """Return the instruction-set flags for this platform.
+
+    fft_kde.h picks its AVX2 code path at compile time (``#if defined(__AVX2__)``),
+    so the compiler must be told explicitly. DRPF_MARCH overrides the default on every
+    platform; set it to an empty string to build without any SIMD flag.
+
+    Defaults:
+      * Linux:   -march=native  (fastest for a local build; PyPI wheels set DRPF_MARCH)
+      * macOS:   -mavx2 -mfma on Intel, nothing on Apple silicon
+      * Windows: /arch:AVX2 on x64, nothing on ARM64
+    """
+    override = os.environ.get("DRPF_MARCH")
+    if override is not None:
+        return override.split()
+
+    machine = platform.machine().lower()
+    is_x86 = machine in ("x86_64", "amd64")
+    if sys.platform.startswith("linux"):
+        return ["-march=native"]
+    if sys.platform == "darwin":
+        return ["-mavx2", "-mfma"] if is_x86 else []
+    return ["/arch:AVX2"] if is_x86 else []
+
+
+march = simd_flags()
+
 if sys.platform == "darwin":
     compile_flags, link_flags = configure_macos_compiler()
+    compile_flags += march
 elif sys.platform.startswith("linux"):
-    compile_flags = [
-        "-std=c++20", "-O3", "-march=native",
-        "-funroll-loops", "-fno-strict-aliasing", "-DNDEBUG", "-fopenmp",
-    ]
+    compile_flags = ["-std=c++20", "-O3", *march, "-funroll-loops", "-fno-strict-aliasing", "-DNDEBUG", "-fopenmp"]
     link_flags = ["-fopenmp"]
 else:  # Windows
     compile_flags = [
@@ -417,6 +443,7 @@ else:  # Windows
         "/DNDEBUG",
         "/openmp:experimental",
         "/Zc:cplusplus",
+        *march,
     ]
     link_flags = []
 
@@ -471,10 +498,12 @@ setup(
     classifiers=[
         "Programming Language :: Python :: 3",
         "Programming Language :: C++",
-        "License :: OSI Approved :: MIT License",
-        "Operating System :: OS Independent",
+        "Operating System :: POSIX :: Linux",
+        "Operating System :: MacOS",
+        "Operating System :: Microsoft :: Windows",
     ],
     python_requires=">=3.8",
     install_requires=read_requirements(),
     license="MIT",
+    license_files=["LICENSE"],
 )
