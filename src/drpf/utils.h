@@ -38,6 +38,28 @@ namespace drpf
 
     static_assert(sizeof(DrpfHeader) == 32, "serialization format assumes 32-byte header");
 
+    inline void early_abandon(const float *x, const float *query, const int dim, const float worst, float *dist)
+    {
+        constexpr int BLOCK = 128;
+
+        float sum = *dist;
+
+        for (int j = 0; j < dim; j += BLOCK)
+        {
+            const int len = std::min(BLOCK, dim - j);
+
+            Eigen::Map<const Eigen::ArrayXf> xv(x + j, len);
+            Eigen::Map<const Eigen::ArrayXf> qv(query + j, len);
+
+            sum += (xv - qv).square().sum();
+
+            if (sum > worst)
+                break;
+        }
+
+        *dist = sum;
+    }
+
     // -----------------------------------------------------------------------------
     // Random Number Generation
     // -----------------------------------------------------------------------------

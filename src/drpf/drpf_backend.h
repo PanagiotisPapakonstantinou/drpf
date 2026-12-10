@@ -308,29 +308,35 @@ namespace drpf
 
                 int idx = ctx.candidates[i];
 
-                // Cauchy-Schwarz lower bound: dist >= (||x|| - ||q||)^2
-                float x_norm_sqrt = std::sqrt((*norms)[idx]);
-                float diff = x_norm_sqrt - q_norm_sqrt;
-                float lower_bound = diff * diff;
+                float dist = 0.0f;
 
-                if (lower_bound > heap_worst)
-                    continue;
+                const float *x = data_raw + static_cast<size_t>(idx) * dim;
+                const float *query = q.data();
 
-                float dist = (data.row(idx) - q).squaredNorm();
-
-                if (static_cast<int>(ctx.heap.size()) < k)
+                if (ctx.heap.size() < static_cast<size_t>(k))
                 {
+                    dist = (data.row(idx) - q).squaredNorm();
+
                     ctx.heap.push_back({dist, idx});
                     std::push_heap(ctx.heap.begin(), ctx.heap.end());
+
                     if (static_cast<int>(ctx.heap.size()) == k)
                         heap_worst = ctx.heap.front().first;
                 }
-                else if (dist < heap_worst)
+                else
                 {
-                    std::pop_heap(ctx.heap.begin(), ctx.heap.end());
-                    ctx.heap.back() = {dist, idx};
-                    std::push_heap(ctx.heap.begin(), ctx.heap.end());
-                    heap_worst = ctx.heap.front().first;
+                    early_abandon(x, query, dim, heap_worst, &dist);
+
+                    if (dist < heap_worst)
+                    {
+                        std::pop_heap(ctx.heap.begin(), ctx.heap.end());
+
+                        ctx.heap.back() = {dist, idx};
+
+                        std::push_heap(ctx.heap.begin(), ctx.heap.end());
+
+                        heap_worst = ctx.heap.front().first;
+                    }
                 }
             }
 
