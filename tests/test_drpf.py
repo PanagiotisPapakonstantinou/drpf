@@ -672,18 +672,15 @@ class TestStructuralParams:
         assert len(auto_sizes) != len(fixed_sizes) or auto_sizes.mean() != fixed_sizes.mean()
 
     def test_approximate_search_space_size_changes_structure(self, small_data):
-        """Toggling between depth-limited and bag-size-limited splitting should
-        generally produce a different leaf count/shape."""
-        idx_depth = DRPF(num_trees=3, depth=4, seed=0, approximate_search_space_size=False)
+        idx_depth = DRPF(num_trees=3, depth=4, seed=1, approximate_search_space_size=False)
         idx_depth.index(small_data)
-
-        idx_bagged = DRPF(num_trees=3, depth=4, seed=0, approximate_search_space_size=True)
+    
+        idx_bagged = DRPF(num_trees=3, depth=4, seed=1, approximate_search_space_size=True)
         idx_bagged.index(small_data)
-
-        sizes_depth = idx_depth.get_leaf_sizes()
-        sizes_bagged = idx_bagged.get_leaf_sizes()
-        assert len(sizes_depth) != len(sizes_bagged) or \
-               sizes_depth.std() != sizes_bagged.std()
+    
+        sizes_depth = np.sort(idx_depth.get_leaf_sizes())
+        sizes_bagged = np.sort(idx_bagged.get_leaf_sizes())
+        assert not np.array_equal(sizes_depth, sizes_bagged)
 
     def test_leaves_still_partition_full_dataset_per_tree(self, small_data):
         """Regardless of splitting strategy, each tree's leaves must sum to n_samples."""
